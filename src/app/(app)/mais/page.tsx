@@ -9,6 +9,7 @@ export default async function MaisPage() {
     ["/indicadores", "📊", "Indicadores zootécnicos e financeiros"],
     ["/reproducao", "❤️", "Reprodução (coberturas, partos, previsões)"],
     ["/sanidade", "💉", "Sanidade e pesagens"],
+    ["/confinamento", "⚖️", "Confinamento (peso e ganho / GMD)"],
     ["/baixas", "📤", "Baixas (vendas, mortes, abates)"],
     ["/inventario", "📝", "Inventário e recontagens"],
     ["/relatorios", "📄", "Relatórios (CSV/PDF) e importação"],

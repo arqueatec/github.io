@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { DB, Exec } from "@/db";
-import { animals, births, breedings, pregnancyChecks, weanings } from "@/db/schema";
+import { animals, births, breedings, pregnancyChecks, weanings, weighings } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
 import { SPECIES_CONFIG, gestationFor } from "@/domain/species";
 import { assert, canWriteHerd, type Actor } from "@/domain/policy";
@@ -84,7 +84,7 @@ export async function createBirth(db: DB, actor: Actor, raw: unknown) {
   return db.transaction(async (tx) => {
     if (input.clientRef) {
       const [dup] = await tx.select({ id: births.id }).from(births).where(eq(births.clientRef, input.clientRef));
-      if (dup) return { id: dup.id, duplicate: true, lambIds: [] as number[] };
+      if (dup) return { id: dup.id, duplicate: true, lambIds: [] as number[], lambs: [] as { id: number; tag: string; sex: "M" | "F" }[] };
     }
     if (input.date > todayIso()) throw new AppError("Data do parto no futuro");
     const ewe = await requireAnimalByTag(tx, input.eweTag, { sex: "F", label: "Matriz" });
@@ -109,8 +109,9 @@ export async function createBirth(db: DB, actor: Actor, raw: unknown) {
       .from(births)
       .where(and(eq(births.eweId, ewe.id), gte(births.date, addDays(input.date, -60)), lte(births.date, addDays(input.date, 60))));
     if (near) throw new ConflictError(`Já existe parto da matriz ${ewe.tag} em ${near.date}`);
+    // valida brincos informados (os vazios ganham um provisório)
     for (const l of input.lambs) {
-      if (await findAnimalByTag(tx, l.tag)) throw new ConflictError(`Brinco ${l.tag} já cadastrado`);
+      if (l.tag && (await findAnimalByTag(tx, l.tag))) throw new ConflictError(`Brinco ${l.tag} já cadastrado`);
     }
     const [row] = await tx
       .insert(births)
@@ -128,9 +129,12 @@ export async function createBirth(db: DB, actor: Actor, raw: unknown) {
       .returning();
     const ramTag = ramId ? (await tx.select({ tag: animals.tag }).from(animals).where(eq(animals.id, ramId)))[0]?.tag : null;
     const lambIds: number[] = [];
-    for (const l of input.lambs) {
+    const createdLambs: { id: number; tag: string; sex: "M" | "F" }[] = [];
+    for (const [i, l] of input.lambs.entries()) {
+      // Brinco provisório quando a cria ainda não foi brincada: "S/N <id do parto>.<n>".
+      const tag = l.tag ?? `S/N ${row.id}.${i + 1}`;
       const lamb = await insertAnimal(tx, actor, {
-        tag: l.tag,
+        tag,
         species: ewe.species,
         sex: l.sex,
         breed: ewe.breed,
@@ -140,11 +144,22 @@ export async function createBirth(db: DB, actor: Actor, raw: unknown) {
         category: SPECIES_CONFIG[ewe.species].young,
         lotId: input.lotId ?? ewe.lotId,
         origin: "nascimento",
+        notes: l.tag ? null : "Brinco provisório — edite o animal para informar o número definitivo.",
         entryDate: input.date,
-        notes: l.weightKg ? `Peso ao nascer: ${l.weightKg} kg` : null,
         birthId: row.id,
       });
       lambIds.push(lamb.id);
+      createdLambs.push({ id: lamb.id, tag, sex: l.sex });
+      // peso ao nascer vira uma pesagem (entra no histórico e no ganho de peso)
+      if (l.weightKg) {
+        await tx.insert(weighings).values({
+          animalId: lamb.id,
+          date: input.date,
+          weightG: Math.round(l.weightKg * 1000),
+          notes: "Peso ao nascer",
+          createdBy: actor.id,
+        });
+      }
     }
     const femaleAdult = SPECIES_CONFIG[ewe.species].femaleAdult;
     if (ewe.category !== femaleAdult && ewe.category !== "descarte") {
@@ -152,7 +167,7 @@ export async function createBirth(db: DB, actor: Actor, raw: unknown) {
       await tx.update(animals).set({ category: femaleAdult, updatedAt: new Date() }).where(eq(animals.id, ewe.id));
     }
     await audit(tx, actor.id, "birth", row.id, "create", null, { ...row, lambIds });
-    return { id: row.id, duplicate: false, lambIds };
+    return { id: row.id, duplicate: false, lambIds, lambs: createdLambs };
   });
 }
 

@@ -9,7 +9,7 @@
  * Uso: npm run db:seed   (o banco deve estar migrado e vazio — use npm run db:reset)
  */
 import "dotenv/config";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type DB } from "@/db";
 import { animals, categories, lots, perfumes, users } from "@/db/schema";
 import { addDays, todayIso } from "@/domain/dates";
@@ -19,6 +19,7 @@ import { createBirth, createBreedings, createPregnancyCheck, createWeanings } fr
 import { createHealthEvents, createWeighings } from "@/server/services/health";
 import { registerExit, registerSale } from "@/server/services/exits";
 import { sellPerfume } from "@/server/services/perfumes";
+import { openConfinement } from "@/server/services/confinement";
 import { closePeriod } from "@/server/services/locks";
 import { hashPasswordForSeed } from "./seed-helpers";
 import type { Actor } from "@/domain/policy";
@@ -534,6 +535,19 @@ async function main() {
     const p = perfRows[Math.floor(Math.random() * perfRows.length)];
     const qty = chance(0.8) ? 1 : 2;
     await sellPerfume(db, perfActor, { perfumeId: p.id, qty, unitCents: 3000, date: addDays(TODAY, -Math.floor(Math.random() * 20)), soldByUserId: uperf.id });
+  }
+
+  // ---- Confinamento: alguns animais em engorda com pesagens (gera GMD de exemplo)
+  const confinable = await db
+    .select({ tag: animals.tag })
+    .from(animals)
+    .where(and(eq(animals.status, "ativo"), inArray(animals.category, ["borrego", "garrote", "novilho", "descarte"])))
+    .limit(5);
+  for (const [i, c] of confinable.entries()) {
+    const start = addDays(TODAY, -40);
+    const startKg = 26 + i * 4;
+    await openConfinement(db, A, { tag: c.tag, startDate: start, weightKg: startKg, targetKg: startKg + 18 }).catch(() => {});
+    await createWeighings(db, A, { date: addDays(TODAY, -5), items: [{ tag: c.tag, weightKg: startKg + 9 + i }] }).catch(() => {});
   }
 
   const [{ active }] = await db.select({ active: sql<number>`count(*)::int` }).from(animals).where(eq(animals.status, "ativo"));

@@ -105,6 +105,15 @@ export async function createAnimal(db: DB, actor: Actor, raw: unknown) {
         if (dup) return { id: dup.id, tag: dup.tag, duplicate: true };
       }
       const row = await insertAnimal(tx, actor, input);
+      if (input.weightKg) {
+        await tx.insert(weighings).values({
+          animalId: row.id,
+          date: row.entryDate,
+          weightG: Math.round(input.weightKg * 1000),
+          notes: "Peso no cadastro",
+          createdBy: actor.id,
+        });
+      }
       await audit(tx, actor.id, "animal", row.id, "create", null, row);
       return { id: row.id, tag: row.tag, duplicate: false };
     });

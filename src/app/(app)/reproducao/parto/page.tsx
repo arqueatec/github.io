@@ -12,7 +12,7 @@ export default async function PartoPage({ searchParams }: { searchParams: Promis
   const lots = await listLots(getDb(), true);
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title="Registrar parto" back="/reproducao" subtitle="As crias com brinco são cadastradas automaticamente com mãe e pai." />
+      <PageHeader title="Registrar parto" back="/reproducao" subtitle="Toda cria viva entra no rebanho com mãe e pai (brinco provisório quando não informado)." />
       <BirthForm initialEwe={ewe ?? ""} lots={lots.map((l) => ({ id: l.id, name: l.name }))} />
     </div>
   );
