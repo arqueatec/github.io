@@ -350,6 +350,33 @@ export const weighings = pgTable(
   (t) => [index("weighings_animal_idx").on(t.animalId, t.date)],
 );
 
+/** Ciclo de confinamento de um animal: peso de entrada, meta e saída. GMD vem das pesagens. */
+export const confinements = pgTable(
+  "confinements",
+  {
+    id: serial("id").primaryKey(),
+    clientRef: uuid("client_ref").unique(),
+    animalId: integer("animal_id")
+      .notNull()
+      .references(() => animals.id, { onDelete: "cascade" }),
+    startDate: date("start_date").notNull(),
+    /** Peso de entrada no confinamento (g). */
+    startWeightG: integer("start_weight_g"),
+    /** Meta de peso para abate/saída (g), opcional. */
+    targetWeightG: integer("target_weight_g"),
+    endDate: date("end_date"),
+    endWeightG: integer("end_weight_g"),
+    notes: text("notes"),
+    createdBy: integer("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("confinements_animal_idx").on(t.animalId),
+    // um animal só pode ter um confinamento aberto por vez
+    uniqueIndex("confinements_one_open").on(t.animalId).where(sql`${t.endDate} is null`),
+  ],
+);
+
 // ---------------------------------------------------------------- Baixas
 
 export const animalExits = pgTable("animal_exits", {

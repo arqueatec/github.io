@@ -34,7 +34,7 @@ export function BirthForm({ initialEwe, lots }: { initialEwe: string; lots: { id
   const [lambs, setLambs] = useState<Lamb[]>([{ tag: "", sex: "F", weightKg: "" }]);
   const [lotId, setLotId] = useState("");
   const [notes, setNotes] = useState("");
-  const { submit, busy, error, setError } = useSubmit();
+  const { submit, busy, error, setError } = useSubmit<{ lambs?: { id: number; tag: string; sex: "M" | "F" }[] }>();
 
   const setAlive = (n: number) => {
     setBornAlive(n);
@@ -66,16 +66,17 @@ export function BirthForm({ initialEwe, lots }: { initialEwe: string; lots: { id
             birthType,
             lotId: lotId ? Number(lotId) : null,
             notes,
-            lambs: tagged.map((l) => ({ tag: l.tag.trim(), sex: l.sex, weightKg: l.weightKg.replace(",", ".") || null })),
+            // uma linha por cria viva (brinco vazio = ficha com brinco provisório)
+            lambs: lambs.map((l) => ({ tag: l.tag.trim() || null, sex: l.sex, weightKg: l.weightKg.replace(",", ".") || null })),
           },
           {
             offline: `Parto de ${eweTag}`,
             success: `Parto de ${eweTag} registrado`,
-            onSuccess: () => {
+            onSuccess: (d) => {
               const dam = findTag(tags, eweTag);
               const sp = dam?.species ?? "ovino";
               const youngCat = sp === "bovino" ? "bezerro" : "cordeiro";
-              for (const l of tagged) addLocalTag({ tag: l.tag.trim(), species: sp, sex: l.sex, category: youngCat, status: "ativo" });
+              for (const l of d?.lambs ?? []) addLocalTag({ id: l.id, tag: l.tag, species: sp, sex: l.sex, category: youngCat, status: "ativo" });
               setEweTag("");
               setLambs([{ tag: "", sex: "F", weightKg: "" }]);
               setBornAlive(1);
@@ -109,7 +110,7 @@ export function BirthForm({ initialEwe, lots }: { initialEwe: string; lots: { id
       {bornAlive > 0 && (
         <div className="card space-y-3">
           <h2 className="font-semibold">Crias nascidas vivas</h2>
-          <p className="text-xs text-[var(--muted)]">Deixe o brinco vazio se a cria ainda não foi brincada (ela conta nos índices, mas não ganha ficha).</p>
+          <p className="text-xs text-[var(--muted)]">Toda cria viva entra no rebanho. Sem brinco, ela ganha uma ficha com brinco provisório (“S/N …”) — é só editar depois para pôr o número definitivo.</p>
           {lambs.map((l, i) => {
             const dup = l.tag.trim() && findTag(tags, l.tag);
             return (

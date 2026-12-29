@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { DB } from "@/db";
-import { animals, revenues, sessions } from "@/db/schema";
+import { animals, revenues, sessions, weighings } from "@/db/schema";
 import { createAnimal, updateAnimal } from "@/server/services/animals";
 import { createBirth, createBreedings, createWeanings, expectedBirths } from "@/server/services/reproduction";
 import { registerExit, registerSale, undoExit } from "@/server/services/exits";
@@ -187,5 +187,41 @@ d("rebanho (integração)", () => {
     expect(await userFromToken(db, s.token)).toBeNull();
     for (let i = 0; i < 8; i++) await login(db, "b2@t.com", "x").catch(() => {});
     await expect(login(db, "b2@t.com", "senha-teste-123")).rejects.toThrow(/Muitas tentativas/);
+  });
+
+  it("parto: toda cria viva entra no rebanho (brinco provisório) e o peso ao nascer vira pesagem", async () => {
+    await createAnimal(db, U.A, { tag: "M9", sex: "F", category: "matriz", entryDate: "2025-01-01" });
+    const b = await createBirth(db, U.B1, {
+      eweTag: "M9",
+      date: "2025-07-01",
+      bornAlive: 2,
+      bornDead: 0,
+      birthType: "normal",
+      // uma cria com brinco, outra sem (deve ganhar brinco provisório)
+      lambs: [
+        { tag: "F1", sex: "F", weightKg: 4.2 },
+        { tag: null, sex: "M" },
+      ],
+    });
+    expect(b.lambIds).toHaveLength(2);
+    expect(b.lambs).toHaveLength(2);
+    const prov = b.lambs.find((l) => l.tag.startsWith("S/N"));
+    expect(prov).toBeTruthy();
+    const [provAnimal] = await db.select().from(animals).where(eq(animals.id, prov!.id));
+    expect(provAnimal.category).toBe("cordeiro");
+    expect(provAnimal.motherId).not.toBeNull();
+    // peso ao nascer da F1 virou pesagem
+    const [f1] = await db.select().from(animals).where(eq(animals.tag, "F1"));
+    const wg = await db.select().from(weighings).where(eq(weighings.animalId, f1.id));
+    expect(wg).toHaveLength(1);
+    expect(wg[0].weightG).toBe(4200);
+  });
+
+  it("cadastro de animal com peso registra uma pesagem na entrada", async () => {
+    const r = await createAnimal(db, U.A, { tag: "P1", sex: "M", category: "reprodutor", entryDate: "2025-03-01", weightKg: 60 });
+    const wg = await db.select().from(weighings).where(eq(weighings.animalId, r.id));
+    expect(wg).toHaveLength(1);
+    expect(wg[0].weightG).toBe(60000);
+    expect(wg[0].date).toBe("2025-03-01");
   });
 });

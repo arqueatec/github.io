@@ -57,6 +57,13 @@
       "when": 1795738159862,
       "tag": "0007_perfumes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798564165437,
+      "tag": "0008_confinements",
+      "breakpoints": true
     }
   ]
 }

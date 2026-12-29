@@ -51,6 +51,7 @@ export function AnimalForm({ lots, initial, defaultTag }: { lots: Lot[]; initial
     entryDate: initial?.entryDate ?? todayLocal(),
     changeDate: todayLocal(),
     origin: "inventario",
+    weightKg: "",
     notes: initial?.notes ?? "",
   });
   const [photo, setPhoto] = useState<{ mime: "image/jpeg"; base64: string } | null>(null);
@@ -90,6 +91,7 @@ export function AnimalForm({ lots, initial, defaultTag }: { lots: Lot[]; initial
         } else {
           body.ageMonths = f.birthMode === "idade" ? f.ageMonths : null;
           body.origin = f.origin;
+          body.weightKg = f.weightKg.replace(",", ".") || null;
           void submit("POST", "/api/animals", body, {
             offline: `Cadastro do brinco ${f.tag}`,
             success: `Brinco ${f.tag} cadastrado`,
@@ -210,6 +212,11 @@ export function AnimalForm({ lots, initial, defaultTag }: { lots: Lot[]; initial
         <Field label="Preço / valor do animal (opcional)" hint="Quanto foi pago ou o valor estimado deste animal. Não lança despesa automática.">
           <MoneyInput cents={price} onChange={setPrice} />
         </Field>
+        {!edit && (
+          <Field label="Peso da última pesagem (kg) — opcional" hint="Registra uma pesagem na data de entrada. Depois use Sanidade → Pesagem ou o confinamento.">
+            <input className="input" inputMode="decimal" placeholder="Ex.: 32,5" value={f.weightKg} onChange={(e) => set("weightKg", e.target.value)} />
+          </Field>
+        )}
         {(categoryChanged || lotChanged) && (
           <Field label="Data da mudança de categoria/lote" hint="Fica registrada no histórico e na evolução do efetivo.">
             <input type="date" className="input" value={f.changeDate} max={todayLocal()} onChange={(e) => set("changeDate", e.target.value)} />

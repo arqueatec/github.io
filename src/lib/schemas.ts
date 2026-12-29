@@ -82,6 +82,8 @@ export const animalCreateSchema = z
     origin: z.enum(ORIGIN).optional(),
     entryDate: optDate,
     priceCents: optCents,
+    /** Peso atual/última pesagem (kg), opcional — registra uma pesagem na entrada. */
+    weightKg: optKg,
     notes: optText(1000),
     photo: photoSchema,
   })
@@ -149,8 +151,9 @@ export const birthCreateSchema = z
     bornAlive: z.coerce.number().int().min(0).max(6),
     bornDead: z.coerce.number().int().min(0).max(6),
     birthType: z.enum(BIRTH_TYPES).default("normal"),
+    /** Uma linha por cria nascida viva. Brinco opcional: sem brinco, a ficha ganha um provisório. */
     lambs: z
-      .array(z.object({ tag: tagSchema, sex: z.enum(SEX), weightKg: optKg }))
+      .array(z.object({ tag: optTag, sex: z.enum(SEX), weightKg: optKg }))
       .max(6)
       .default([]),
     lotId: optInt,
@@ -158,13 +161,16 @@ export const birthCreateSchema = z
   })
   .refine((v) => v.bornAlive + v.bornDead > 0, { message: "Informe ao menos uma cria", path: ["bornAlive"] })
   .refine((v) => v.lambs.length <= v.bornAlive, {
-    message: "Há mais crias com brinco do que nascidas vivas",
+    message: "Há mais crias do que nascidas vivas",
     path: ["lambs"],
   })
-  .refine((v) => new Set(v.lambs.map((l) => l.tag.toLowerCase())).size === v.lambs.length, {
-    message: "Brincos de crias repetidos",
-    path: ["lambs"],
-  });
+  .refine(
+    (v) => {
+      const tagged = v.lambs.map((l) => l.tag).filter((t): t is string => !!t);
+      return new Set(tagged.map((t) => t.toLowerCase())).size === tagged.length;
+    },
+    { message: "Brincos de crias repetidos", path: ["lambs"] },
+  );
 export type BirthCreate = z.infer<typeof birthCreateSchema>;
 
 export const weaningCreateSchema = z.object({
@@ -214,6 +220,25 @@ export const weighingCreateSchema = z.object({
     .min(1)
     .max(500),
   notes: optText(),
+});
+
+// ---------------------------------------------------------------- Confinamento
+
+/** Colocar um animal em confinamento: data e peso de entrada, meta opcional. */
+export const confinementOpenSchema = z.object({
+  clientRef,
+  tag: tagSchema,
+  startDate: isoDate,
+  weightKg: optKg,
+  targetKg: optKg,
+  notes: optText(300),
+});
+
+/** Encerrar o confinamento: data de saída e peso final (opcional). */
+export const confinementCloseSchema = z.object({
+  endDate: isoDate,
+  weightKg: optKg,
+  notes: optText(300),
 });
 
 // ---------------------------------------------------------------- Baixas

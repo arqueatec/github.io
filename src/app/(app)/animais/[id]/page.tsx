@@ -69,6 +69,7 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
           )}
           <Link className="tile" href={`/sanidade/novo?tags=${encodeURIComponent(a.tag)}`}>💉 Sanidade</Link>
           <Link className="tile" href={`/sanidade/pesagem?tags=${encodeURIComponent(a.tag)}`}>⚖️ Pesagem</Link>
+          <Link className="tile" href={`/confinamento/novo?tag=${encodeURIComponent(a.tag)}`}>🐂 Confinar</Link>
           <Link className="tile" href={`/baixas/nova?tag=${encodeURIComponent(a.tag)}`}>📤 Baixa</Link>
         </div>
       )}
